@@ -1,0 +1,528 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+enum Permission {
+  VIEW
+  EDIT
+}
+
+enum DocKind {
+  STORY
+  SYNOPSIS
+  TREATMENT
+  CHARACTER_NOTES
+  SCRIPT_NOTES
+  SCREENPLAY
+}
+
+enum IntExt {
+  INT
+  EXT
+  INT_EXT
+  EST
+}
+
+enum RecipientStatus {
+  SENT
+  VIEWED
+  CONFIRMED
+  DECLINED
+}
+
+enum ShotStatus {
+  PLANNED
+  SHOT
+  DROPPED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String?
+  phone        String   @default("")
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+
+  memberships    WorkspaceMember[]
+  ownedSpaces    Workspace[]
+  refreshTokens  RefreshToken[]
+  passwordResets PasswordReset[]
+  projectShares  ProjectShare[]
+  documentShares DocumentShare[]
+  notifications  Notification[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Workspace {
+  id       String @id @default(cuid())
+  name     String
+  ownerId  String
+  timezone String @default("Asia/Kolkata")
+
+  owner       User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     WorkspaceMember[]
+  invitations Invitation[]
+  projects    Project[]
+}
+
+model WorkspaceMember {
+  id          String       @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        Role         @default(MEMBER)
+  department  String       @default("")
+  phone       String       @default("")
+  status      MemberStatus @default(INVITED)
+  createdAt   DateTime     @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model Invitation {
+  id          String   @id @default(cuid())
+  workspaceId String
+  email       String
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, email])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String
+  type        String
+  logline     String   @default("")
+  genre       String   @default("")
+  language    String   @default("")
+  director    String   @default("")
+  producer    String   @default("")
+  coverUrl    String?
+  status      String   @default("DEVELOPMENT")
+  actsJson    Json     @default("[]")
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  shares     ProjectShare[]
+  documents  Document[]
+  scenes     Scene[]
+  characters Character[]
+  contacts   Contact[]
+  locations  Location[]
+  shootDays  ShootDay[]
+  callSheets CallSheet[]
+  shots      Shot[]
+  frames     StoryboardFrame[]
+  activity   ActivityLog[]
+  beats      Beat[]
+
+  @@index([workspaceId])
+}
+
+model ProjectShare {
+  id         String     @id @default(cuid())
+  projectId  String
+  userId     String
+  permission Permission
+  canExport  Boolean    @default(true)
+  sharedById String
+  createdAt  DateTime   @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  projectId   String
+  kind        DocKind
+  title       String
+  contentJson Json
+  settings    Json     @default("{}")
+  revision    Int      @default(0)
+  createdById String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project  Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  shares   DocumentShare[]
+  versions DocumentVersion[]
+  comments Comment[]
+  scenes   Scene[]
+
+  @@index([projectId])
+}
+
+model DocumentShare {
+  id         String     @id @default(cuid())
+  documentId String
+  userId     String
+  permission Permission
+  canExport  Boolean    @default(true)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId])
+}
+
+model DocumentVersion {
+  id          String   @id @default(cuid())
+  documentId  String
+  contentJson Json
+  authorId    String
+  label       String   @default("")
+  createdAt   DateTime @default(now())
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  documentId String
+  markId     String   @default("")
+  quote      String   @default("")
+  body       String
+  authorId   String
+  parentId   String?
+  resolved   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  document Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  parent   Comment?  @relation("replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[] @relation("replies")
+
+  @@index([documentId])
+}
+
+model Scene {
+  id           String   @id @default(cuid())
+  projectId    String
+  documentId   String
+  blockId      String
+  number       Int
+  heading      String
+  intExt       IntExt
+  locationText String
+  timeOfDay    String
+  synopsis     String   @default("")
+  pageLength   Int      @default(1) // eighths of a page
+  order        Int
+  characters   String[]
+  locationId   String?
+  removed      Boolean  @default(false)
+
+  project  Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  document Document          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  location Location?         @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  days     ShootDayScene[]
+  shots    Shot[]
+  frames   StoryboardFrame[]
+
+  @@unique([documentId, blockId])
+  @@index([projectId, order])
+}
+
+model Character {
+  id          String  @id @default(cuid())
+  projectId   String
+  name        String
+  actorUserId String?
+  actorName   String  @default("")
+  phone       String  @default("")
+  email       String  @default("")
+  contactId   String?
+
+  project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  contact Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  dayCast ShootDayCast[]
+
+  @@unique([projectId, name])
+}
+
+model Contact {
+  id         String  @id @default(cuid())
+  projectId  String
+  userId     String?
+  name       String
+  department String  @default("")
+  role       String  @default("")
+  phone      String  @default("")
+  email      String  @default("")
+  category   String  @default("CREW") // CAST, CREW or VENDOR
+  notes      String  @default("")
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  characters Character[]
+}
+
+/// A story beat. documentId + blockId point at the scene heading it became in a screenplay.
+model Beat {
+  id          String   @id @default(cuid())
+  projectId   String
+  title       String
+  description String   @default("")
+  color       String   @default("copper")
+  page        Int?
+  span        Int      @default(1)
+  order       Int
+  documentId  String?
+  blockId     String?
+  createdAt   DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, order])
+}
+
+model Location {
+  id           String  @id @default(cuid())
+  projectId    String
+  name         String
+  type         String  @default("BOTH")
+  address      String  @default("")
+  lat          Float?
+  lng          Float?
+  mapUrl       String  @default("")
+  contactName  String  @default("")
+  contactPhone String  @default("")
+  permitStatus String  @default("PENDING")
+  availability Json    @default("[]")
+  rent         String  @default("")
+  notes        String  @default("")
+  parking      String  @default("")
+  power        String  @default("")
+  hospital     Json    @default("{}")
+
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  photos    LocationPhoto[]
+  scenes    Scene[]
+  shootDays ShootDay[]
+
+  @@index([projectId])
+}
+
+model LocationPhoto {
+  id         String   @id @default(cuid())
+  locationId String
+  url        String
+  thumbUrl   String
+  order      Int
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+}
+
+model ShootDay {
+  id         String  @id @default(cuid())
+  projectId  String
+  dayNumber  Int
+  date       String  @default("") // YYYY-MM-DD, calendar date without timezone
+  locationId String?
+  unitCall   String  @default("")
+  shootStart String  @default("")
+  lunch      String  @default("")
+  wrap       String  @default("")
+  notes      String  @default("")
+
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  location   Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  scenes     ShootDayScene[]
+  cast       ShootDayCast[]
+  callSheets CallSheet[]
+  shots      Shot[]
+
+  @@index([projectId])
+}
+
+model ShootDayScene {
+  id         String   @id @default(cuid())
+  shootDayId String
+  sceneId    String
+  order      Int
+  startTime  String   @default("")
+  endTime    String   @default("")
+  notes      String   @default("")
+  castIds    String[] // Character ids required for this scene
+
+  shootDay ShootDay @relation(fields: [shootDayId], references: [id], onDelete: Cascade)
+  scene    Scene    @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+
+  @@unique([shootDayId, sceneId])
+}
+
+model ShootDayCast {
+  id          String @id @default(cuid())
+  shootDayId  String
+  characterId String
+  pickup      String @default("")
+  makeup      String @default("")
+  onSet       String @default("")
+  notes       String @default("")
+
+  shootDay  ShootDay  @relation(fields: [shootDayId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([shootDayId, characterId])
+}
+
+model CallSheet {
+  id           String    @id @default(cuid())
+  projectId    String
+  shootDayId   String?
+  seriesId     String?
+  dataJson     Json
+  /// Snapshot of what recipients were last sent.
+  sentDataJson Json?
+  sentAt       DateTime?
+  version      Int       @default(1)
+  status       String    @default("DRAFT")
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  project    Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  shootDay   ShootDay?            @relation(fields: [shootDayId], references: [id], onDelete: SetNull)
+  recipients CallSheetRecipient[]
+
+  @@index([projectId])
+}
+
+model CallSheetRecipient {
+  id          String          @id @default(cuid())
+  callSheetId String
+  key         String // person id inside the call sheet data
+  userId      String?
+  name        String
+  email       String          @default("")
+  phone       String          @default("")
+  callTime    String          @default("")
+  token       String          @unique
+  status      RecipientStatus @default(SENT)
+  sentAt      DateTime        @default(now())
+  viewedAt    DateTime?
+  respondedAt DateTime?
+
+  callSheet CallSheet @relation(fields: [callSheetId], references: [id], onDelete: Cascade)
+
+  @@unique([callSheetId, key])
+}
+
+model Shot {
+  id          String     @id @default(cuid())
+  projectId   String
+  sceneId     String?
+  shootDayId  String?
+  shotNumber  String     @default("")
+  size        String     @default("")
+  angle       String     @default("")
+  movement    String     @default("")
+  lens        String     @default("")
+  equipment   String     @default("")
+  frameRate   String     @default("24")
+  description String     @default("")
+  sound       String     @default("Sync")
+  estMinutes  Int        @default(30)
+  status      ShotStatus @default(PLANNED)
+  order       Int
+
+  project  Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scene    Scene?            @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+  shootDay ShootDay?         @relation(fields: [shootDayId], references: [id], onDelete: SetNull)
+  frames   StoryboardFrame[]
+
+  @@index([projectId, order])
+}
+
+model StoryboardFrame {
+  id             String  @id @default(cuid())
+  projectId      String
+  sceneId        String?
+  shotId         String?
+  imageUrl       String
+  thumbUrl       String
+  order          Int
+  description    String  @default("")
+  dialogue       String  @default("")
+  cameraSize     String  @default("")
+  cameraAngle    String  @default("")
+  cameraMovement String  @default("")
+  durationSec    Float   @default(3)
+  notes          String  @default("")
+  soundCue       String  @default("")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scene   Scene?  @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+  shot    Shot?   @relation(fields: [shotId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, order])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String
+  type        String
+  payloadJson Json
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  projectId  String
+  userId     String
+  action     String
+  entityType String
+  entityId   String
+  createdAt  DateTime @default(now())
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}

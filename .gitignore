@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.devdb/
+server/uploads/
+server/.mail/
+*.log
+server/test/.uploads/

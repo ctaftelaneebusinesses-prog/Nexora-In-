@@ -1,0 +1,30 @@
+{
+  "name": "nexora-filmworks",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "db:start": "node server/scripts/dev-db.mjs",
+    "db:push": "npm run db:push -w server",
+    "db:migrate": "npm run migrate -w server",
+    "db:generate": "npm run generate -w server",
+    "db:seed": "npm run seed -w server",
+    "dev": "concurrently -k -n api,web \"npm run dev -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w web && npm run build -w server",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web",
+    "test": "npm run test -w shared && npm run test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "~5.7.2",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "ws": "^8.22.3"
+  }
+}
